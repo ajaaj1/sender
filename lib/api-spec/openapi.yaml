@@ -1,0 +1,2029 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 0.1.0
+  description: Danewbreed Sender Pro API
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: smtp
+    description: SMTP management
+  - name: aws
+    description: AWS SES management
+  - name: sendgrid
+    description: SendGrid management
+  - name: resend
+    description: Resend email management
+  - name: sms
+    description: SMS management
+  - name: leads
+    description: Leads management
+  - name: campaigns
+    description: Campaign management
+  - name: deliveries
+    description: Delivery insights
+  - name: proxies
+    description: Proxy management
+  - name: attachments
+    description: File attachments
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  # ─── SMTP ───────────────────────────────────────────────
+  /smtp:
+    get:
+      operationId: listSmtps
+      tags: [smtp]
+      summary: List all SMTP configs
+      responses:
+        "200":
+          description: List of SMTPs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Smtp"
+    post:
+      operationId: createSmtp
+      tags: [smtp]
+      summary: Add SMTP config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmtpInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Smtp"
+
+  /smtp/import:
+    post:
+      operationId: importSmtps
+      tags: [smtp]
+      summary: Import SMTPs from raw text (multiple formats)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmtpImportInput"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmtpImportResult"
+        "503":
+          description: Database endpoint unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportError"
+
+  /smtp/clear-unverified:
+    delete:
+      operationId: clearUnverifiedSmtps
+      tags: [smtp]
+      summary: Delete all SMTPs that are not verified
+      responses:
+        "200":
+          description: Deleted count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer }
+
+  /smtp/{id}:
+    get:
+      operationId: getSmtp
+      tags: [smtp]
+      summary: Get SMTP config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: SMTP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Smtp"
+    patch:
+      operationId: updateSmtp
+      tags: [smtp]
+      summary: Update SMTP config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmtpUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Smtp"
+    delete:
+      operationId: deleteSmtp
+      tags: [smtp]
+      summary: Delete SMTP config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /smtp/test-all:
+    post:
+      operationId: testAllSmtps
+      tags: [smtp]
+      summary: Start a background test of all SMTPs with port auto-fallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+                $ref: "#/components/schemas/SmtpTestAllInput"
+      responses:
+        "200":
+          description: Bulk test results
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmtpTestAllResult"
+
+  /smtp/test-all/job/{jobId}:
+    get:
+      operationId: getSmtpTestJob
+      tags: [smtp]
+      summary: Get SMTP batch-test progress and the next result page
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: after
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+      responses:
+        "200":
+          description: Progress and results after the requested cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmtpTestJobStatus"
+        "404":
+          description: Job not found or expired
+
+  /smtp/{id}/test:
+    post:
+      operationId: testSmtp
+      tags: [smtp]
+      summary: Test SMTP delivery (auto-fallback 587↔465)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmtpTestInput"
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestResult"
+
+  # ─── AWS SES ─────────────────────────────────────────────
+  /aws:
+    get:
+      operationId: listAwsConfigs
+      tags: [aws]
+      summary: List AWS SES configs
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AwsConfig"
+    post:
+      operationId: createAwsConfig
+      tags: [aws]
+      summary: Add AWS SES config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AwsConfigInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AwsConfig"
+
+  /aws/{id}:
+    patch:
+      operationId: updateAwsConfig
+      tags: [aws]
+      summary: Update AWS config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AwsConfigUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AwsConfig"
+    delete:
+      operationId: deleteAwsConfig
+      tags: [aws]
+      summary: Delete AWS config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /aws/{id}/verify:
+    post:
+      operationId: verifyAwsConfig
+      tags: [aws]
+      summary: Verify AWS credentials and identity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyResult"
+
+  /aws/{id}/send:
+    post:
+      operationId: sendAwsEmail
+      tags: [aws]
+      summary: Send email via AWS SES
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendEmailInput"
+      responses:
+        "200":
+          description: Send result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+
+  # ─── SENDGRID ─────────────────────────────────────────────
+  /sendgrid:
+    get:
+      operationId: listSendgridConfigs
+      tags: [sendgrid]
+      summary: List SendGrid configs
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SendgridConfig"
+    post:
+      operationId: createSendgridConfig
+      tags: [sendgrid]
+      summary: Add SendGrid config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendgridConfigInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendgridConfig"
+
+  /sendgrid/{id}:
+    patch:
+      operationId: updateSendgridConfig
+      tags: [sendgrid]
+      summary: Update SendGrid config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendgridConfigUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendgridConfig"
+    delete:
+      operationId: deleteSendgridConfig
+      tags: [sendgrid]
+      summary: Delete SendGrid config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /sendgrid/{id}/verify:
+    post:
+      operationId: verifySendgridConfig
+      tags: [sendgrid]
+      summary: Verify SendGrid API key and sender
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VerifyResult"
+
+  /sendgrid/{id}/send:
+    post:
+      operationId: sendSendgridEmail
+      tags: [sendgrid]
+      summary: Send email via SendGrid
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendEmailInput"
+      responses:
+        "200":
+          description: Send result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+
+  # ─── RESEND ───────────────────────────────────────────────
+  /resend:
+    get:
+      operationId: listResendConfigs
+      tags: [resend]
+      summary: List Resend sender configs
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResendConfig"
+    post:
+      operationId: createResendConfig
+      tags: [resend]
+      summary: Add Resend sender config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendConfigInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResendConfig"
+
+  /resend/{id}:
+    patch:
+      operationId: updateResendConfig
+      tags: [resend]
+      summary: Update Resend sender config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendConfigUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResendConfig"
+    delete:
+      operationId: deleteResendConfig
+      tags: [resend]
+      summary: Delete Resend sender config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /resend/{id}/verify:
+    post:
+      operationId: verifyResendConfig
+      tags: [resend]
+      summary: Verify Resend by sending a real test email
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendTestInput"
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+
+  /resend/{id}/send:
+    post:
+      operationId: sendResendEmail
+      tags: [resend]
+      summary: Send email via Resend
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendEmailInput"
+      responses:
+        "200":
+          description: Send result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+
+  # ─── SMS ─────────────────────────────────────────────────
+  /sms/configs:
+    get:
+      operationId: listSmsConfigs
+      tags: [sms]
+      summary: List SMS configs
+      responses:
+        "200":
+          description: List
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SmsConfig"
+    post:
+      operationId: createSmsConfig
+      tags: [sms]
+      summary: Add SMS config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsConfigInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmsConfig"
+
+  /sms/configs/{id}:
+    patch:
+      operationId: updateSmsConfig
+      tags: [sms]
+      summary: Update SMS config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsConfigUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SmsConfig"
+    delete:
+      operationId: deleteSmsConfig
+      tags: [sms]
+      summary: Delete SMS config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /sms/configs/{id}/test:
+    post:
+      operationId: testSmsConfig
+      tags: [sms]
+      summary: Test SMS config
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SmsTestInput"
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestResult"
+
+  /sms/send:
+    post:
+      operationId: sendSms
+      tags: [sms]
+      summary: Send SMS
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendSmsInput"
+      responses:
+        "200":
+          description: Send result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SendResult"
+
+  # ─── LEADS ───────────────────────────────────────────────
+  /leads/folders:
+    get:
+      operationId: listLeadFolders
+      tags: [leads]
+      summary: List all lead folders
+      responses:
+        "200":
+          description: List of folders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LeadFolder"
+    post:
+      operationId: createLeadFolder
+      tags: [leads]
+      summary: Create a lead folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadFolderInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadFolder"
+
+  /leads/folders/{id}:
+    patch:
+      operationId: updateLeadFolder
+      tags: [leads]
+      summary: Rename a lead folder
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadFolderInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadFolder"
+    delete:
+      operationId: deleteLeadFolder
+      tags: [leads]
+      summary: Delete a folder and all its leads
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /leads:
+    get:
+      operationId: listLeads
+      tags: [leads]
+      summary: List leads
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [email, sms, all]
+        - name: folderId
+          in: query
+          schema:
+            type: integer
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of leads
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadsPage"
+    delete:
+      operationId: clearLeads
+      tags: [leads]
+      summary: Clear all leads
+      responses:
+        "204":
+          description: Cleared
+
+  /leads/upload:
+    post:
+      operationId: uploadLeads
+      tags: [leads]
+      summary: Upload leads from txt or csv content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadsUploadInput"
+      responses:
+        "200":
+          description: Upload result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadsUploadResult"
+        "503":
+          description: Database endpoint unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportError"
+
+  /leads/stats:
+    get:
+      operationId: getLeadsStats
+      tags: [leads]
+      summary: Get leads statistics
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadsStats"
+
+  /leads/bulk-unsubscribe:
+    post:
+      operationId: bulkUnsubscribeLeads
+      tags: [leads]
+      summary: Bulk unsubscribe leads by value
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [values]
+              properties:
+                values: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Updated count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated: { type: integer }
+
+  /leads/{id}:
+    delete:
+      operationId: deleteLead
+      tags: [leads]
+      summary: Delete a lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /leads/{id}/unsubscribe:
+    post:
+      operationId: unsubscribeLead
+      tags: [leads]
+      summary: Mark a lead as unsubscribed
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+
+  /leads/{id}/reactivate:
+    post:
+      operationId: reactivateLead
+      tags: [leads]
+      summary: Reactivate a bounced or unsubscribed lead
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Lead"
+
+  # ─── CAMPAIGNS ───────────────────────────────────────────
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [campaigns]
+      summary: List campaigns
+      responses:
+        "200":
+          description: List of campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Campaign"
+    post:
+      operationId: createCampaign
+      tags: [campaigns]
+      summary: Create campaign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}:
+    get:
+      operationId: getCampaign
+      tags: [campaigns]
+      summary: Get campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Campaign
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+    patch:
+      operationId: updateCampaign
+      tags: [campaigns]
+      summary: Update campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+    delete:
+      operationId: deleteCampaign
+      tags: [campaigns]
+      summary: Delete campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /campaigns/{id}/send:
+    post:
+      operationId: sendCampaign
+      tags: [campaigns]
+      summary: Start sending campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Send started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}/pause:
+    post:
+      operationId: pauseCampaign
+      tags: [campaigns]
+      summary: Pause a running campaign
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Paused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}/schedule:
+    post:
+      operationId: scheduleCampaign
+      tags: [campaigns]
+      summary: Schedule a campaign to send at a future time
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScheduleInput"
+      responses:
+        "200":
+          description: Scheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}/unschedule:
+    post:
+      operationId: unscheduleCampaign
+      tags: [campaigns]
+      summary: Remove schedule from a campaign (back to draft)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Unscheduled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/{id}/restart:
+    post:
+      operationId: restartCampaign
+      tags: [campaigns]
+      summary: Restart a campaign from scratch (resets counters and re-triggers)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Campaign restarted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+
+  /campaigns/scheduled:
+    get:
+      operationId: listScheduledCampaigns
+      tags: [campaigns]
+      summary: List all scheduled campaigns
+      responses:
+        "200":
+          description: Scheduled campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Campaign"
+
+  # ─── DELIVERIES ──────────────────────────────────────────
+  /deliveries:
+    get:
+      operationId: listDeliveries
+      tags: [deliveries]
+      summary: List delivery logs
+      parameters:
+        - name: campaignId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deliveries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveriesPage"
+
+  /deliveries/stats:
+    get:
+      operationId: getDeliveryStats
+      tags: [deliveries]
+      summary: Get delivery statistics and insights
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryStats"
+
+  # ─── PROXIES ─────────────────────────────────────────────
+  /proxies:
+    get:
+      operationId: listProxies
+      tags: [proxies]
+      summary: List proxies
+      responses:
+        "200":
+          description: List of proxies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Proxy"
+    post:
+      operationId: createProxy
+      tags: [proxies]
+      summary: Add proxy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxyInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Proxy"
+
+  /proxies/import:
+    post:
+      operationId: importProxies
+      tags: [proxies]
+      summary: Import proxies from text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProxyImportInput"
+      responses:
+        "200":
+          description: Import result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProxyImportResult"
+        "503":
+          description: Database endpoint unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportError"
+
+  /proxies/{id}:
+    delete:
+      operationId: deleteProxy
+      tags: [proxies]
+      summary: Delete proxy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /proxies/{id}/test:
+    post:
+      operationId: testProxy
+      tags: [proxies]
+      summary: Test proxy connectivity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestResult"
+
+  # ─── WARMUP ──────────────────────────────────────────────
+  /warmup:
+    get:
+      operationId: listWarmupPlans
+      tags: [warmup]
+      summary: List all warmup plans with today's stats
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WarmupPlan"
+    post:
+      operationId: createWarmupPlan
+      tags: [warmup]
+      summary: Create a warmup plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WarmupPlanInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarmupPlan"
+
+  /warmup/{id}:
+    put:
+      operationId: updateWarmupPlan
+      tags: [warmup]
+      summary: Update a warmup plan (pause/resume/edit)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                status: { type: string }
+                durationDays: { type: integer }
+                startVolume: { type: integer }
+                endVolume: { type: integer }
+                startDate: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WarmupPlan"
+    delete:
+      operationId: deleteWarmupPlan
+      tags: [warmup]
+      summary: Delete a warmup plan
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /warmup/{id}/history:
+    get:
+      operationId: getWarmupHistory
+      tags: [warmup]
+      summary: Get daily send history for a warmup plan
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WarmupDailyLog"
+
+  # ─── HTML TOOL ───────────────────────────────────────────
+  /html/debug:
+    post:
+      operationId: debugHtml
+      tags: [campaigns]
+      summary: Debug and fix HTML email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HtmlDebugInput"
+      responses:
+        "200":
+          description: Debug result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HtmlDebugResult"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required: [status]
+
+    # ─── SMTP ───────────────────────────────────────────────
+    Smtp:
+      type: object
+      required: [id, host, port, user, pass, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: ["string", "null"] }
+        host: { type: string }
+        port: { type: integer }
+        user: { type: string }
+        pass: { type: string }
+        secure: { type: boolean }
+        status: { type: string }
+        verification: { $ref: "#/components/schemas/VerifyResult" }
+        lastTestedAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+
+    SmtpInput:
+      type: object
+      required: [host, port, user, pass]
+      properties:
+        label: { type: string }
+        host: { type: string }
+        port: { type: integer }
+        user: { type: string }
+        pass: { type: string }
+        secure: { type: boolean }
+
+    SmtpUpdate:
+      type: object
+      properties:
+        label: { type: string }
+        host: { type: string }
+        port: { type: integer }
+        user: { type: string }
+        pass: { type: string }
+        secure: { type: boolean }
+
+    SmtpImportInput:
+      type: object
+      required: [raw]
+      properties:
+        raw: { type: string }
+
+    SmtpImportResult:
+      type: object
+      required: [imported, failed, total]
+      properties:
+        imported: { type: integer }
+        failed: { type: integer }
+        total: { type: integer }
+        errors: { type: array, items: { type: string } }
+
+    ImportError:
+      type: object
+      required: [code, error]
+      properties:
+        code: { type: string }
+        error: { type: string }
+        imported: { type: integer }
+        duplicates: { type: integer }
+        failed: { type: integer }
+        total: { type: integer }
+        errors: { type: array, items: { type: string } }
+
+    SmtpTestInput:
+      type: object
+      required: [toEmail]
+      properties:
+        toEmail: { type: string }
+        fromName: { type: string }
+
+    SmtpTestAllInput:
+      type: object
+      required: [toEmail]
+      properties:
+        toEmail: { type: string }
+        ids: { type: array, items: { type: integer } }
+
+    TestResult:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        details: { type: ["string", "null"] }
+
+    # ─── AWS ────────────────────────────────────────────────
+    AwsConfig:
+      type: object
+      required: [id, region, accessKeyId, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: ["string", "null"] }
+        region: { type: string }
+        accessKeyId: { type: string }
+        secretAccessKey: { type: string }
+        fromEmail: { type: ["string", "null"] }
+        fromName: { type: ["string", "null"] }
+        status: { type: string }
+        verification: { $ref: "#/components/schemas/VerifyResult" }
+        createdAt: { type: string }
+
+    AwsConfigInput:
+      type: object
+      required: [region, accessKeyId, secretAccessKey]
+      properties:
+        label: { type: string }
+        region: { type: string }
+        accessKeyId: { type: string }
+        secretAccessKey: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+
+    AwsConfigUpdate:
+      type: object
+      properties:
+        label: { type: string }
+        region: { type: string }
+        accessKeyId: { type: string }
+        secretAccessKey: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+
+    # ─── SENDGRID ────────────────────────────────────────────
+    SendgridConfig:
+      type: object
+      required: [id, apiKey, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: ["string", "null"] }
+        apiKey: { type: string }
+        fromEmail: { type: ["string", "null"] }
+        fromName: { type: ["string", "null"] }
+        status: { type: string }
+        verification: { $ref: "#/components/schemas/VerifyResult" }
+        createdAt: { type: string }
+
+    SendgridConfigInput:
+      type: object
+      required: [apiKey]
+      properties:
+        label: { type: string }
+        apiKey: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+
+    SendgridConfigUpdate:
+      type: object
+      properties:
+        label: { type: string }
+        apiKey: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+
+    ResendConfig:
+      type: object
+      required: [id, domain, fromEmail, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: ["string", "null"] }
+        domain: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: ["string", "null"] }
+        apiKeyConfigured: { type: boolean }
+        status: { type: string }
+        verification: { $ref: "#/components/schemas/VerifyResult" }
+        createdAt: { type: string }
+
+    ResendConfigInput:
+      type: object
+      required: [domain, fromEmail, apiKey]
+      properties:
+        label: { type: string }
+        domain: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+        apiKey: { type: string, description: "Resend API key; stored encrypted and never returned" }
+
+    ResendConfigUpdate:
+      type: object
+      properties:
+        label: { type: string }
+        domain: { type: string }
+        fromEmail: { type: string }
+        fromName: { type: string }
+        apiKey: { type: string, description: "Optional replacement API key; omitted keeps the current key" }
+
+    ResendTestInput:
+      type: object
+      required: [to]
+      properties:
+        to: { type: string }
+
+    VerifyResult:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        senderVerified: { type: boolean }
+        details: { type: ["string", "null"] }
+        region: { type: string }
+        fromNumber: { type: string }
+        incomplete: { type: boolean }
+
+    SendEmailInput:
+      type: object
+      required: [to, subject, body]
+      properties:
+        to: { type: string }
+        fromEmail: { type: ["string", "null"] }
+        fromName: { type: ["string", "null"] }
+        subject: { type: string }
+        body: { type: string }
+        isHtml: { type: boolean }
+        attachments: { type: array, items: { $ref: "#/components/schemas/AttachmentRef" } }
+
+    SendResult:
+      type: object
+      required: [success, message]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        messageId: { type: ["string", "null"] }
+
+    AttachmentRef:
+      type: object
+      required: [filename, content]
+      properties:
+        filename: { type: string }
+        content: { type: string }
+        contentType: { type: ["string", "null"] }
+
+    # ─── SMS ────────────────────────────────────────────────
+    SmsConfig:
+      type: object
+      required: [id, provider, createdAt]
+      properties:
+        id: { type: integer }
+        label: { type: ["string", "null"] }
+        provider: { type: string }
+        apiKey: { type: ["string", "null"] }
+        accountSid: { type: ["string", "null"] }
+        authToken: { type: ["string", "null"] }
+        fromNumber: { type: ["string", "null"] }
+        awsConfigId: { type: ["integer", "null"] }
+        smtpId: { type: ["integer", "null"] }
+        gatewayDomain: { type: ["string", "null"] }
+        status: { type: string }
+        verification: { $ref: "#/components/schemas/VerifyResult" }
+        createdAt: { type: string }
+
+    SmsConfigInput:
+      type: object
+      required: [provider]
+      properties:
+        label: { type: string }
+        provider: { type: string }
+        apiKey: { type: string }
+        accountSid: { type: string }
+        authToken: { type: string }
+        fromNumber: { type: string }
+        awsConfigId: { type: integer }
+        smtpId: { type: integer }
+        gatewayDomain: { type: string }
+
+    SmsConfigUpdate:
+      type: object
+      properties:
+        label: { type: string }
+        apiKey: { type: string }
+        accountSid: { type: string }
+        authToken: { type: string }
+        fromNumber: { type: string }
+        awsConfigId: { type: integer }
+        smtpId: { type: integer }
+        gatewayDomain: { type: string }
+
+    SmsTestInput:
+      type: object
+      required: [toNumber]
+      properties:
+        toNumber: { type: string }
+        message: { type: string }
+
+    SendSmsInput:
+      type: object
+      required: [configId, toNumber, message]
+      properties:
+        configId: { type: integer }
+        toNumber: { type: string }
+        message: { type: string }
+
+    # ─── LEADS ──────────────────────────────────────────────
+    Lead:
+      type: object
+      required: [id, value, type, status, createdAt]
+      properties:
+        id: { type: integer }
+        value: { type: string }
+        type: { type: string }
+        firstName: { type: ["string", "null"] }
+        lastName: { type: ["string", "null"] }
+        extra: { type: ["string", "null"] }
+        status: { type: string, enum: [active, bounced, unsubscribed] }
+        bouncedAt: { type: ["string", "null"] }
+        unsubscribedAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+
+    LeadsPage:
+      type: object
+      required: [data, total, page, limit]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Lead" } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+
+    LeadFolder:
+      type: object
+      required: [id, name, type, createdAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        type: { type: string }
+        leadCount: { type: integer }
+        createdAt: { type: string }
+
+    LeadFolderInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [email, sms] }
+
+    SmtpTestAllResult:
+      type: object
+      required: [jobId]
+      properties:
+        jobId: { type: string }
+
+    SmtpTestJobStatus:
+      type: object
+      required: [total, completed, passed, failed, done, nextCursor, results]
+      properties:
+        total: { type: integer }
+        completed: { type: integer }
+        passed: { type: integer }
+        failed: { type: integer }
+        done: { type: boolean }
+        nextCursor: { type: integer }
+        fatalError: { type: string }
+        results: { type: array, items: { $ref: "#/components/schemas/SmtpTestResult" } }
+
+    SmtpTestResult:
+      type: object
+      required: [id, host, user, success, usedPort]
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        user: { type: string }
+        label: { type: ["string", "null"] }
+        success: { type: boolean }
+        usedPort: { type: integer }
+        error: { type: string }
+
+    LeadsUploadInput:
+      type: object
+      required: [content, type]
+      properties:
+        content: { type: string }
+        type: { type: string, enum: [email, sms] }
+        format: { type: string, enum: [txt, csv, auto] }
+        folderId: { type: integer }
+
+    LeadsUploadResult:
+      type: object
+      required: [imported, duplicates, failed, total]
+      properties:
+        imported: { type: integer }
+        duplicates: { type: integer }
+        failed: { type: integer }
+        total: { type: integer }
+        errors: { type: array, items: { type: string } }
+
+    LeadsStats:
+      type: object
+      required: [totalEmail, totalSms, total]
+      properties:
+        totalEmail: { type: integer }
+        totalSms: { type: integer }
+        total: { type: integer }
+        totalBounced: { type: integer }
+        totalUnsubscribed: { type: integer }
+
+    # ─── CAMPAIGNS ──────────────────────────────────────────
+    Campaign:
+      type: object
+      required: [id, name, type, status, createdAt]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        type: { type: string }
+        status: { type: string }
+        subject: { type: ["string", "null"] }
+        body: { type: ["string", "null"] }
+        isHtml: { type: boolean }
+        fromName: { type: ["string", "null"] }
+        fromEmail: { type: ["string", "null"] }
+        senderType: { type: ["string", "null"] }
+        smtpId: { type: ["integer", "null"] }
+        awsConfigId: { type: ["integer", "null"] }
+        sendgridConfigId: { type: ["integer", "null"] }
+        resendConfigId: { type: ["integer", "null"] }
+        smsConfigId: { type: ["integer", "null"] }
+        rotateSmtps: { type: boolean }
+        useProxy: { type: boolean }
+        attachments: { type: ["string", "null"] }
+        leadType: { type: ["string", "null"] }
+        leadFolderId: { type: ["integer", "null"] }
+        sendRatePerMinute: { type: integer, description: "Sends per minute (0 = unlimited)" }
+        totalSent: { type: integer }
+        totalFailed: { type: integer }
+        totalLeads: { type: integer }
+        scheduledAt: { type: ["string", "null"] }
+        startedAt: { type: ["string", "null"] }
+        finishedAt: { type: ["string", "null"] }
+        createdAt: { type: string }
+        updatedAt: { type: string }
+
+    CampaignInput:
+      type: object
+      required: [name, type, body]
+      properties:
+        name: { type: string }
+        type: { type: string }
+        subject: { type: string }
+        body: { type: string }
+        isHtml: { type: boolean }
+        fromName: { type: string }
+        fromEmail: { type: string }
+        senderType: { type: string }
+        smtpId: { type: integer }
+        awsConfigId: { type: integer }
+        sendgridConfigId: { type: integer }
+        resendConfigId: { type: integer }
+        smsConfigId: { type: integer }
+        rotateSmtps: { type: boolean }
+        useProxy: { type: boolean }
+        attachments: { type: string }
+        leadType: { type: string }
+        leadFolderId: { type: integer, description: "Optional folder ID to target specific leads" }
+        sendRatePerMinute: { type: integer, description: "Max sends per minute (0 = unlimited)" }
+        scheduledAt: { type: string }
+
+    CampaignUpdate:
+      type: object
+      properties:
+        name: { type: string }
+        subject: { type: string }
+        body: { type: string }
+        isHtml: { type: boolean }
+        fromName: { type: string }
+        fromEmail: { type: string }
+        senderType: { type: string }
+        smtpId: { type: integer }
+        awsConfigId: { type: integer }
+        sendgridConfigId: { type: integer }
+        resendConfigId: { type: integer }
+        smsConfigId: { type: integer }
+        rotateSmtps: { type: boolean }
+        useProxy: { type: boolean }
+        attachments: { type: string }
+        leadType: { type: string }
+        leadFolderId: { type: integer }
+        sendRatePerMinute: { type: integer }
+        scheduledAt: { type: string }
+
+    ScheduleInput:
+      type: object
+      required: [scheduledAt]
+      properties:
+        scheduledAt:
+          type: string
+          description: ISO 8601 datetime string for when to send the campaign
+
+    # ─── DELIVERIES ─────────────────────────────────────────
+    Delivery:
+      type: object
+      required: [id, recipient, status, channel, createdAt]
+      properties:
+        id: { type: integer }
+        campaignId: { type: ["integer", "null"] }
+        campaignName: { type: ["string", "null"] }
+        recipient: { type: string }
+        status: { type: string }
+        channel: { type: string }
+        subject: { type: ["string", "null"] }
+        messageId: { type: ["string", "null"] }
+        error: { type: ["string", "null"] }
+        createdAt: { type: string }
+
+    DeliveriesPage:
+      type: object
+      required: [data, total, page, limit]
+      properties:
+        data: { type: array, items: { $ref: "#/components/schemas/Delivery" } }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+
+    DeliveryStats:
+      type: object
+      required: [totalSent, totalFailed, totalPending, deliveryRate]
+      properties:
+        totalSent: { type: integer }
+        totalFailed: { type: integer }
+        totalPending: { type: integer }
+        deliveryRate: { type: number }
+        byChannel: { type: object }
+        byCampaign: { type: array, items: { type: object } }
+        recentActivity: { type: array, items: { type: object } }
+
+    # ─── PROXIES ─────────────────────────────────────────────
+    Proxy:
+      type: object
+      required: [id, host, port, createdAt]
+      properties:
+        id: { type: integer }
+        host: { type: string }
+        port: { type: integer }
+        username: { type: ["string", "null"] }
+        password: { type: ["string", "null"] }
+        protocol: { type: string }
+        status: { type: string }
+        createdAt: { type: string }
+
+    ProxyInput:
+      type: object
+      required: [host, port]
+      properties:
+        host: { type: string }
+        port: { type: integer }
+        username: { type: string }
+        password: { type: string }
+        protocol: { type: string }
+
+    ProxyImportInput:
+      type: object
+      required: [raw]
+      properties:
+        raw: { type: string }
+
+    ProxyImportResult:
+      type: object
+      required: [imported, failed, total]
+      properties:
+        imported: { type: integer }
+        failed: { type: integer }
+        total: { type: integer }
+        errors: { type: array, items: { type: string } }
+
+    # ─── WARMUP ───────────────────────────────────────────────
+    WarmupPlan:
+      type: object
+      required: [id, name, durationDays, startVolume, endVolume, startDate, status, createdAt, dailyLimit, usedToday, currentDay]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        smtpId: { type: ["integer", "null"] }
+        awsConfigId: { type: ["integer", "null"] }
+        sendgridConfigId: { type: ["integer", "null"] }
+        startDate: { type: string }
+        durationDays: { type: integer }
+        startVolume: { type: integer }
+        endVolume: { type: integer }
+        status: { type: string }
+        createdAt: { type: string }
+        dailyLimit: { type: integer }
+        usedToday: { type: integer }
+        currentDay: { type: integer }
+
+    WarmupPlanInput:
+      type: object
+      required: [name, durationDays, startVolume, endVolume]
+      properties:
+        name: { type: string }
+        smtpId: { type: integer }
+        awsConfigId: { type: integer }
+        sendgridConfigId: { type: integer }
+        startDate: { type: string }
+        durationDays: { type: integer }
+        startVolume: { type: integer }
+        endVolume: { type: integer }
+
+    WarmupDailyLog:
+      type: object
+      required: [id, warmupPlanId, date, sentCount]
+      properties:
+        id: { type: integer }
+        warmupPlanId: { type: integer }
+        date: { type: string }
+        sentCount: { type: integer }
+
+    # ─── HTML TOOL ────────────────────────────────────────────
+    HtmlDebugInput:
+      type: object
+      required: [html]
+      properties:
+        html: { type: string }
+
+    HtmlDebugResult:
+      type: object
+      required: [issues, fixed]
+      properties:
+        issues: { type: array, items: { type: string } }
+        fixed: { type: string }
+        warnings: { type: array, items: { type: string } }

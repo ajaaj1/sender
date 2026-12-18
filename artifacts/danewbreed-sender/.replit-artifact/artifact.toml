@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/danewbreed-sender/"
+title = "Danewbreed Sender Pro"
+version = "1.0.0"
+id = "artifacts/danewbreed-sender"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/danewbreed-sender/" ]
+localPort = 23729
+
+[services.development]
+run = "pnpm --filter @workspace/danewbreed-sender run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/danewbreed-sender", "run", "build" ]
+publicDir = "artifacts/danewbreed-sender/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23729"
+BASE_PATH = "/danewbreed-sender/"
