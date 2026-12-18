@@ -37,6 +37,11 @@ yarn-error.log
 testem.log
 /typings
 
+# Local environment variables
+.env
+.env.*
+!.env.example
+
 # Local agent context
 .agents/
 
